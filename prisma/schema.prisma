@@ -1,0 +1,217 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id       String    @id @default(uuid())
+  email    String    @unique
+  name     String?
+  accounts Account[] @relation("UserAccounts")
+}
+
+model Account {
+  id            String   @id @default(uuid())
+  accountNumber String   @unique
+  name          String
+  balance       Decimal
+  currency      String   @default("KHR")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations: User accounts
+  userId String?
+  user   User?   @relation("UserAccounts", fields: [userId], references: [id])
+
+  // Relations: Transactions where this account is the receiver/credit
+  transactions TransactionDetail[] @relation("AccountTransactionDetail")
+  Customer     Customer[]          @relation("customerAccounts")
+}
+
+model Transaction {
+  id              Int                 @id @default(autoincrement())
+  transactions    TransactionDetail[] @relation("groupTransactions")
+  debitAmount     Decimal
+  debitCurrency   String
+  debitAccountId  String?
+  CreditAccountId String?
+  description     String?
+}
+
+model TransactionDetail {
+  id           String  @id @default(uuid())
+  amount       Decimal // The amount of the transaction
+  currency     String
+  exchangeRate Decimal
+  type         String // e.g., "credit", "debit"
+  category     String // e.g., "deposit", "withdrawal", "transfer", "fee"
+  description  String?
+
+  batchId     Int
+  tranBatchId Transaction @relation("groupTransactions", fields: [batchId], references: [id])
+
+  accountId String? // Nullable for deposits (no debit account) or initial balance
+  account   Account? @relation("AccountTransactionDetail", fields: [accountId], references: [accountNumber])
+  // Timestamp
+  createdAt DateTime @default(now())
+
+  @@index([accountId])
+}
+
+model Customer {
+  id          String    @id @default(uuid())
+  name        String
+  email       String?
+  phone       String?
+  address     String?
+  city        String?
+  state       String?
+  country     String?
+  postalCode  String?
+  dateOfBirth DateTime?
+  gender      String? // optional, e.g. "male", "female", "other"
+  companyName String?
+  website     String?
+  notes       String?
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  accounts Account[] @relation("customerAccounts")
+}
+
+model Product {
+  id            String  @id @default(uuid())
+  name          String
+  sku           String? @unique // optional stock keeping unit
+  description   String?
+  unitCost      Decimal // Your cost to acquire
+  unitPrice     Decimal // Price you sell for
+  currency      String  @default("KHR")
+  stockQuantity Int     @default(0)
+  isActive      Boolean @default(true)
+
+  // Image support
+  imageUrl   String? // main image
+  categoryId String? // optional relation to Category
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  // Relations
+  category     Category?      @relation("productCategory", fields: [categoryId], references: [id])
+  Supplier     Supplier?      @relation("SupplierProduct", fields: [supplierId], references: [id])
+  supplierId   String?
+  PurchaseItem PurchaseItem[] @relation("ProductItem")
+
+  @@index([categoryId])
+}
+
+model Category {
+  id          String  @id @default(uuid())
+  name        String  @unique
+  description String?
+  imageUrl    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  products Product[] @relation("productCategory")
+}
+
+model Supplier {
+  id           String   @id @default(uuid())
+  name         String   @unique
+  contactEmail String?
+  phoneNumber  String?
+  address      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relationship to products (assuming a one-to-many relationship)
+  products      Product[]       @relation("SupplierProduct")
+  PurchaseOrder PurchaseOrder[] @relation("SupplierPurchaseOrder")
+}
+
+// Represents the overall procurement transaction to a supplier.
+model PurchaseOrder {
+  id               String    @id @default(uuid())
+  supplierId       String
+  orderDate        DateTime  @default(now())
+  price            Decimal
+  discountPrice    Decimal
+  currency         String    @default("KHR")
+  status           String // e.g., 'Pending', 'Received', 'Invoiced'
+  expectedDelivery DateTime?
+
+  // Relations
+  supplier Supplier       @relation("SupplierPurchaseOrder", fields: [supplierId], references: [id])
+  items    PurchaseItem[] @relation("PurchaseItems")
+}
+
+// Represents a single product line item within a purchase order.
+model PurchaseItem {
+  id            String  @id @default(uuid())
+  poId          String // Purchase Order ID
+  productId     String
+  quantity      Int
+  price         Decimal
+  discountPrice Decimal
+  currency      String  @default("KHR")
+
+  // Relations
+  purchaseOrder PurchaseOrder @relation("PurchaseItems", fields: [poId], references: [id])
+  product       Product       @relation("ProductItem", fields: [productId], references: [id])
+}
+
+// model Order {
+//   id            String  @id @default(uuid())
+//   orderNumber   String  @unique
+//   customerId    String
+//   totalAmount   Decimal
+//   currency      String  @default("USD")
+//   status        String  @default("pending") // e.g. pending, paid, shipped, completed, cancelled
+//   paymentMethod String? // e.g. credit_card, cash, bank_transfer
+//   notes         String?
+
+//   orderDate   DateTime  @default(now())
+//   dueDate     DateTime?
+//   paidAt      DateTime?
+//   shippedAt   DateTime?
+//   completedAt DateTime?
+
+//   createdAt DateTime @default(now())
+//   updatedAt DateTime @updatedAt
+
+//   // Relations
+//   customer     Customer      @relation("customerOrder", fields: [customerId], references: [id])
+//   orderItems   OrderItem[]   @relation("orderOrderItems")
+//   transactions Transaction[] @relation("orderTransactions")
+
+//   @@index([customerId])
+// }
+
+// model OrderItem {
+//   id          String  @id @default(uuid())
+//   orderId     String
+//   productId   String? // optional — if you have a Product model
+//   productName String
+//   quantity    Int
+//   unitPrice   Decimal
+//   totalPrice  Decimal
+
+//   createdAt DateTime @default(now())
+//   updatedAt DateTime @updatedAt
+
+//   order   Order     @relation("orderOrderItems", fields: [orderId], references: [id])
+//   Product Product[] @relation("OrderItemProduct")
+
+//   @@index([orderId])
+// }
